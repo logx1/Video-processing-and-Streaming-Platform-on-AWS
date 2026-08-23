@@ -90,3 +90,6 @@ The infrastructure is provisioned using Terraform.
 * **SQS Queue:** Receives event notifications from the Input Bucket and holds messages for the Worker Server.
 * **DynamoDB:** Stores metadata about the videos, including their current processing status (e.g., Queued, Processing, Ready).
 * **IAM:** Provides the necessary roles and permissions for the EC2 instances to interact with S3, SQS, and DynamoDB.
+
+  <img width="622" height="753" alt="image" src="https://github.com/user-attachments/assets/40ed4739-4789-4890-9399-906dda635bea" />
+
