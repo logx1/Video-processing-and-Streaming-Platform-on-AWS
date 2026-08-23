@@ -31,11 +31,10 @@ resource "aws_security_group" "video_lab_sg" {
 # 2. Create an Instance Profile to wrap the IAM Role from Step 1
 resource "aws_iam_instance_profile" "video_lab_profile" {
   name = "iam_role_video_lab" 
-  # This points directly to the IAM role name you created in Step 1
   role = "iam_role_video_lab" 
 }
 
-# 3. Launch the Worker-Server
+# 3. Launch the Worker-Server (Fully Automated Worker)
 resource "aws_instance" "worker_server" {
   ami                    = "ami-0332d564d76dbd8d6" # Amazon Linux 2023
   instance_type          = "t3.micro"
@@ -64,10 +63,18 @@ resource "aws_instance" "worker_server" {
     PYCODE
     chown ec2-user:ec2-user /home/ec2-user/worker.py
 
-    # 4. Inject Terraform outputs into the ec2-user's environment variables
+    # 4. Inject variables into .bashrc so they exist if you log in manually!
     echo "export INPUT_BUCKET=${aws_s3_bucket.video_input_bucket.id}" >> /home/ec2-user/.bashrc
     echo "export OUTPUT_BUCKET=${aws_s3_bucket.video_output_bucket.id}" >> /home/ec2-user/.bashrc
     echo "export QUEUE_URL=${aws_sqs_queue.video_queue.id}" >> /home/ec2-user/.bashrc
+
+    # 5. Automatically start worker.py in the background as ec2-user
+    sudo -u ec2-user bash -c '
+      export INPUT_BUCKET="${aws_s3_bucket.video_input_bucket.id}"
+      export OUTPUT_BUCKET="${aws_s3_bucket.video_output_bucket.id}"
+      export QUEUE_URL="${aws_sqs_queue.video_queue.id}"
+      nohup python3.11 /home/ec2-user/worker.py > /home/ec2-user/worker.log 2>&1 &
+    '
   EOF
 
   tags = {
@@ -75,7 +82,7 @@ resource "aws_instance" "worker_server" {
   }
 }
 
-# 4. Launch the Web-Server
+# 4. Launch the Web-Server (Fully Automated Flask Server)
 resource "aws_instance" "web_server" {
   ami                    = "ami-0332d564d76dbd8d6" # Amazon Linux 2023
   instance_type          = "t3.micro"
@@ -95,9 +102,10 @@ resource "aws_instance" "web_server" {
     cat << 'PYCODE' > /home/ec2-user/server.py
     ${file("server.py")}
     PYCODE
-
-    # Give ec2-user ownership of the file
     chown ec2-user:ec2-user /home/ec2-user/server.py
+
+    # 3. Automatically start server.py as root (so it can bind to port 80) in the background
+    nohup python3.11 /home/ec2-user/server.py > /home/ec2-user/server.log 2>&1 &
   EOF
 
   tags = {
